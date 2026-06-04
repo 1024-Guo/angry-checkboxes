@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>极度暴躁的复选框</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg-primary: #0b0b0e;
+    --text-primary: rgba(255, 255, 255, 0.7);
+    --accent-primary: #93c5fd;
+  }
+
+  body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--bg-primary);
+    font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    cursor: crosshair;
+    user-select: none;
+    transition: background 0.4s ease;
+  }
+
+  body.theme-cyber { --bg-primary: #0f0a1e; --text-primary: rgba(139,92,246,0.8); --accent-primary: #a855f7; }
+  body.theme-forest { --bg-primary: #052e16; --text-primary: rgba(74,222,128,0.8); --accent-primary: #4ade80; }
+  body.theme-ocean { --bg-primary: #0c4a6e; --text-primary: rgba(34,211,238,0.8); --accent-primary: #22d3ee; }
+
+  /* ── Checkbox card ── */
+  .checkbox-wrap {
+    position: fixed;
+    will-change: transform;
+    transition: transform 0.12s ease-out, opacity 0.3s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    background: rgba(24, 24, 27, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    white-space: nowrap;
+    z-index: 1;
+    cursor: default;
+  }
+
+  .checkbox-wrap.dying {
+    pointer-events: none;
+    animation: die 0.45s ease-out forwards;
+  }
+
+  @keyframes die {
+    0%   { transform: scale(1); opacity: 1; }
+    30%  { transform: scale(1.35) rotate(-6deg); opacity: 1; }
+    60%  { transform: scale(0.7) rotate(12deg); opacity: 0.6; }
+    100% { transform: scale(0) rotate(-20deg); opacity: 0; }
+  }
+
+  .checkbox-wrap.spawning {
+    animation: spawn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  }
+
+  @keyframes spawn {
+    0%   { transform: scale(0) rotate(15deg); opacity: 0; }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+
+  /* Survival escape warning glow */
+  .checkbox-wrap.escaping-soon {
+    animation: escape-warn 0.6s ease-in-out infinite;
+  }
+
+  @keyframes escape-warn {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(251, 113, 133, 0); border-color: rgba(251,113,133,0.3); }
+    50%       { box-shadow: 0 0 12px 3px rgba(251,113,133,0.35); border-color: rgba(251,113,133,0.7); }
+  }
+
+  .checkbox-wrap.escaping {
+    pointer-events: none;
+    animation: escape-out 0.5s ease-in forwards;
+  }
+
+  @keyframes escape-out {
+    0%   { transform: scale(1); opacity: 1; }
+    40%  { transform: scale(1.15) translateY(-8px); opacity: 0.8; }
+    100% { transform: scale(0.4) translateY(40px); opacity: 0; }
+  }
+
+  .checkbox-wrap input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    border: 1.5px solid rgba(255, 255, 255, 0.25);
+    border-radius: 3px;
+    background: transparent;
+    cursor: pointer;
+    flex-shrink: 0;
+    position: relative;
+    transition: background 0.15s ease, border-color 0.15s ease;
+    pointer-events: auto;
+  }
+
+  .checkbox-wrap input[type="checkbox"]:checked::after {
+    content: '';
+    position: absolute;
+    left: 5px; top: 2px;
+    width: 5px; height: 9px;
+    border: solid #0b0b0e;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+
+  .checkbox-wrap label {
+    font-size: 13px;
+    color: var(--text-primary);
+    letter-spacing: 0.03em;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  /* ── Floating score popup ── */
+  .floating-score {
+    position: fixed;
+    pointer-events: none;
+    z-index: 500;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    animation: float-up 0.75s ease-out forwards;
+    white-space: nowrap;
+  }
+
+  .floating-score.normal {
+    font-size: 15px;
+    color: rgba(255,255,255,0.75);
+  }
+
+  .floating-score.combo {
+    font-size: 20px;
+    color: var(--accent-primary);
+    text-shadow: 0 0 12px var(--accent-primary);
+  }
+
+  .floating-score.miss {
+    font-size: 13px;
+    color: rgba(251, 113, 133, 0.9);
+  }
+
+  @keyframes float-up {
+    0%   { transform: translateY(0) scale(1); opacity: 1; }
+    60%  { transform: translateY(-36px) scale(1.1); opacity: 0.9; }
+    100% { transform: translateY(-60px) scale(0.85); opacity: 0; }
+  }
+
+  /* ── Particles ── */
+  .particle {
+    position: fixed;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 400;
+    animation: particle-fly 0.55s ease-out forwards;
+  }
+
+  @keyframes particle-fly {
+    0%   { transform: translate(0,0) scale(1); opacity: 1; }
+    100% { transform: translate(var(--pdx), var(--pdy)) scale(0); opacity: 0; }
+  }
+
+  /* ── Hint ── */
+  .hint {
+    position: fixed;
+    bottom: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.15);
+    z-index: 0;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  /* ── Score ── */
+  #score {
+    position: fixed;
+    top: 24px;
+    right: 28px;
+    z-index: 10;
+    pointer-events: none;
+    text-align: right;
+  }
+
+  #score-num {
+    font-size: 38px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: rgba(255,255,255,0.9);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #score-label {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.25);
+    margin-top: 4px;
+  }
+
+  .score-bump {
+    animation: bump 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @keyframes bump { 0%,100% { transform: scale(1); } 50% { transform: scale(1.4); } }
+
+  /* ── Combo display ── */
+  #combo-display {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  #combo-display.active { opacity: 1; }
+
+  #combo-num {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--accent-primary);
+    text-shadow: 0 0 20px var(--accent-primary);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    animation: combo-pulse 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  #combo-label {
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.35);
+    margin-top: 2px;
+  }
+
+  @keyframes combo-pulse {
+    0%   { transform: scale(0.6); }
+    60%  { transform: scale(1.2); }
+    100% { transform: scale(1); }
+  }
+
+  /* ── Lives (survival) ── */
+  #lives {
+    position: fixed;
+    top: 78px;
+    right: 28px;
+    z-index: 10;
+    pointer-events: none;
+    display: none;
+    gap: 6px;
+    align-items: center;
+  }
+
+  #lives.active { display: flex; }
+
+  .life-heart {
+    font-size: 16px;
+    transition: all 0.3s ease;
+  }
+
+  .life-heart.lost {
+    opacity: 0.2;
+    filter: grayscale(1);
+    transform: scale(0.8);
+  }
+
+  /* ── Magnet overlay ── */
+  #magnet-flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 100;
+    opacity: 0;
+    background: radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(147,197,253,0.12) 0%, transparent 65%);
+    transition: opacity 0.3s ease;
+  }
+
+  #magnet-flash.active { opacity: 1; }
+
+  #magnet-label {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent-primary);
+    pointer-events: none;
+    z-index: 101;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  #magnet-label.active { opacity: 1; }
+
+  /* ── Controls ── */
+  #controls {
+    position: fixed;
+    top: 24px;
+    left: 24px;
+    z-index: 100;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .btn {
+    padding: 7px 13px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 6px;
+    background: rgba(255,255,255,0.05);
+    color: rgba(255,255,255,0.7);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    backdrop-filter: blur(8px);
+  }
+
+  .btn:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.3); }
+
+  .btn.active {
+    background: rgba(147,197,253,0.2);
+    border-color: rgba(147,197,253,0.4);
+    color: #93c5fd;
+  }
+
+  /* ── Timer ── */
+  #timer {
+    position: fixed;
+    bottom: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 13px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.5);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+    display: none;
+    z-index: 10;
+    padding: 5px 14px;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px;
+    background: rgba(0,0,0,0.3);
+    backdrop-filter: blur(8px);
+  }
+
+  #timer.warning { color: #f97316; animation: pulse 0.8s ease-in-out infinite; }
+
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  /* ── Achievements ── */
+  #achievements {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+  }
+
+  .achievement {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    opacity: 0.3;
+    transition: all 0.3s ease;
+    cursor: pointer;
+  }
+
+  .achievement.unlocked {
+    opacity: 1;
+    border-color: var(--accent-primary);
+    background: rgba(147,197,253,0.1);
+    animation: achievement-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @keyframes achievement-pop {
+    0% { transform: scale(0) rotate(-15deg); }
+    60% { transform: scale(1.25) rotate(5deg); }
+    100% { transform: scale(1) rotate(0deg); }
+  }
+
+  .achievement:hover { transform: translateY(-3px); }
+
+  .achievement-tooltip {
+    position: absolute;
+    bottom: 44px;
+    right: 0;
+    padding: 10px 14px;
+    background: rgba(20, 20, 24, 0.97);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px;
+    font-size: 12px;
+    color: rgba(255,255,255,0.9);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    line-height: 1.5;
+  }
+
+  .achievement:hover .achievement-tooltip { opacity: 1; }
+
+  /* ── Difficulty ── */
+  #difficulty {
+    position: fixed;
+    top: 68px;
+    right: 28px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.25);
+    z-index: 10;
+  }
+
+  #difficulty span { color: var(--accent-primary); font-weight: 600; }
+
+  /* ── Game Over ── */
+  #game-over {
+    position: fixed;
+    inset: 0;
+    background: rgba(11, 11, 14, 0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s ease;
+    backdrop-filter: blur(4px);
+  }
+
+  #game-over.active { opacity: 1; pointer-events: auto; }
+
+  #game-over h2 {
+    font-size: 22px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.6);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  #game-over-score {
+    font-size: 72px;
+    font-weight: 800;
+    color: var(--accent-primary);
+    margin: 12px 0;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    text-shadow: 0 0 40px var(--accent-primary);
+  }
+
+  #game-over-label {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.3);
+  }
+
+  #game-over-stats {
+    margin: 20px 0 8px;
+    display: flex;
+    gap: 28px;
+    text-align: center;
+  }
+
+  .stat-item { display: flex; flex-direction: column; gap: 4px; }
+
+  .stat-num {
+    font-size: 22px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.85);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat-label {
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.25);
+  }
+
+  #game-over-btn-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 24px;
+  }
+
+  #game-over button {
+    padding: 11px 26px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  #restart-btn {
+    background: var(--accent-primary);
+    color: #0b0b0e;
+  }
+
+  #restart-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(147,197,253,0.35); }
+
+  #best-score-display {
+    position: fixed;
+    top: 24px;
+    right: 90px;
+    font-size: 11px;
+    color: rgba(255,255,255,0.2);
+    z-index: 10;
+    pointer-events: none;
+    text-align: right;
+    display: none;
+  }
+
+  #best-score-display.active { display: block; }
+
+  #best-score-num {
+    font-size: 14px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.35);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Sound toggle */
+  #sound-btn {
+    opacity: 0.6;
+    font-size: 14px;
+    padding: 7px 10px;
+  }
+</style>
+</head>
+<body>
+  <div id="controls">
+    <button class="btn active" data-mode="classic">经典</button>
+    <button class="btn" data-mode="timed">限时</button>
+    <button class="btn" data-mode="survival">生存</button>
+    <button class="btn" id="theme-btn">🎨</button>
+    <button class="btn" id="sound-btn">🔊</button>
+  </div>
+
+  <div id="timer">60</div>
+
+  <div id="combo-display">
+    <div id="combo-num">×2</div>
+    <div id="combo-label">连击</div>
+  </div>
+
+  <div id="score">
+    <div id="score-num">0</div>
+    <div id="score-label">得分</div>
+  </div>
+
+  <div id="lives">
+    <span class="life-heart">♥</span>
+    <span class="life-heart">♥</span>
+    <span class="life-heart">♥</span>
+  </div>
+
+  <div id="difficulty">难度: <span>1</span></div>
+
+  <div id="best-score-display">
+    <div id="best-score-num">0</div>
+    <div style="font-size:9px;color:rgba(255,255,255,0.18);letter-spacing:0.06em;">最高</div>
+  </div>
+
+  <div id="achievements">
+    <div class="achievement" data-achievement="first_catch">🎯<div class="achievement-tooltip">初尝甜头<br>抓住第一个复选框</div></div>
+    <div class="achievement" data-achievement="combo5">🔥<div class="achievement-tooltip">连击达人<br>5连击！</div></div>
+    <div class="achievement" data-achievement="magnet_master">⚡<div class="achievement-tooltip">磁力大师<br>磁力模式下抓住5个</div></div>
+    <div class="achievement" data-achievement="speed_demon">🏃<div class="achievement-tooltip">极速猎手<br>10秒内抓住5个</div></div>
+    <div class="achievement" data-achievement="persistence">💪<div class="achievement-tooltip">坚持不懈<br>累计抓住100个</div></div>
+  </div>
+
+  <div class="hint" id="hint-text">靠近逃跑 · 勾选得分 · Space 磁铁</div>
+  <div id="magnet-flash"></div>
+  <div id="magnet-label">⚡ 磁力开启</div>
+
+  <div id="game-over">
+    <h2>游戏结束</h2>
+    <div id="game-over-label">最终得分</div>
+    <div id="game-over-score">0</div>
+    <div id="game-over-stats">
+      <div class="stat-item"><div class="stat-num" id="stat-caught">0</div><div class="stat-label">已抓住</div></div>
+      <div class="stat-item"><div class="stat-num" id="stat-combo">0</div><div class="stat-label">最高连击</div></div>
+      <div class="stat-item"><div class="stat-num" id="stat-best">0</div><div class="stat-label">历史最高</div></div>
+    </div>
+    <div id="game-over-btn-row">
+      <button id="restart-btn">再来一局</button>
+    </div>
+  </div>
+
+<script>
+(function() {
+  // === Config ===
+  let R = 130, MAX_ESCAPE = 110, DAMPING = 0.86, WANDER_SPEED = 0.22;
+  const R2 = 70, MAX_ESCAPE2 = 40, ANCHOR_DRIFT = 0.018;
+  const WANDER_TURN = 0.06, SAFE_MARGIN = 32, COUNT = 28;
+
+  const PALETTES = [
+    '#d4a574','#6ee7b7','#93c5fd','#f9a8d4',
+    '#fde68a','#c4b5fd','#6ee7f7','#fb923c',
+    '#a5f3fc','#86efac','#fca5a5','#fdba74',
+  ];
+
+  // === Game State ===
+  let mouseX = -200, mouseY = -200, items = [];
+  let caught = 0, score = 0, idCounter = 0;
+  let magnetActive = false, magnetEndTime = 0;
+  const MAGNET_ATTRACT_MS = 1200, MAGNET_FLEE_MS = 1800;
+
+  // Combo
+  let combo = 0, comboTimer = null, maxCombo = 0;
+  const COMBO_WINDOW = 2200;
+
+  // Achievement counters
+  let magnetCatches = 0, catchesInWindow = 0, catchWindowTimer = null;
+
+  // Lives (survival)
+  let lives = 3;
+  const MAX_LIVES = 3;
+
+  // Timed
+  let timeLeft = 60, timerInterval = null;
+
+  // Sound
+  let soundEnabled = true;
+  let audioCtx = null;
+  let magnetCooldownUntil = 0;
+  function getAudioCtx() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    return audioCtx;
+  }
+
+  // Best score (persisted)
+  let bestScore = parseInt(localStorage.getItem('angry-cb-best') || '0', 10);
+
+  // Themes
+  const themes = ['dark','cyber','forest','ocean'];
+  let themeIndex = 0;
+
+  // DOM
+  const flashEl = document.getElementById('magnet-flash');
+  const labelEl = document.getElementById('magnet-label');
+  const scoreEl = document.getElementById('score-num');
+  const timerEl = document.getElementById('timer');
+  const diffEl  = document.getElementById('difficulty');
+  const gameOverEl = document.getElementById('game-over');
+  const gameOverScoreEl = document.getElementById('game-over-score');
+  const comboEl = document.getElementById('combo-display');
+  const comboNumEl = document.getElementById('combo-num');
+  const livesEl = document.getElementById('lives');
+  const heartEls = livesEl.querySelectorAll('.life-heart');
+
+  // === Game Modes ===
+  const MODES = { CLASSIC:'classic', TIMED:'timed', SURVIVAL:'survival' };
+  let currentMode = MODES.CLASSIC;
+
+  // === Achievements ===
+  const achievements = {
+    first_catch: { unlocked: false },
+    combo5:      { unlocked: false },
+    magnet_master:{ unlocked: false },
+    speed_demon: { unlocked: false },
+    persistence: { unlocked: false },
+  };
+
+  const allLabels = [
+    '今天不想上班','这条也跳过','别碰我','走开走开','我很忙',
+    '先选别的','下周再说','容我三思','还没准备好','拒绝内卷',
+    '请勿靠近','社恐发作','已读不回','选择性失明','暂时掉线',
+    '摸鱼中','非诚勿扰','退退退','高冷模式','假装不在',
+    '需要冷静','改天一定','让我静静','距离产生美','莫挨老子',
+    '正在逃避','紧急避险','溜了溜了','系统错误','加载中…',
+    '别急别急','我不在家','出去买菜','装死中','充电请稍后',
+    '发热重启中','找不到我','不存在的','躲猫猫','已关机',
+    '没空没空','人在外地','稍后再说','心情不好','今天已满',
+    '错误代码404','逻辑已崩溃','摸鱼优先','保持距离',
+  ];
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  const sessionLabels = shuffle(allLabels);
+  function pickLabel(i) { return sessionLabels[i % sessionLabels.length]; }
+
+  // === Sound ===
+  function playSound(type) {
+    if (!soundEnabled) return;
+    try {
+      const ctx = getAudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const t = ctx.currentTime;
+
+      if (type === 'catch') {
+        const freq = 440 + Math.min(combo, 8) * 55;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.6, t + 0.08);
+        gain.gain.setValueAtTime(0.12, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        osc.start(t); osc.stop(t + 0.18);
+      } else if (type === 'combo') {
+        // Two-tone fanfare
+        [0, 0.1].forEach((delay, idx) => {
+          const o2 = ctx.createOscillator();
+          const g2 = ctx.createGain();
+          o2.connect(g2); g2.connect(ctx.destination);
+          o2.type = 'triangle';
+          const f = idx === 0 ? 660 : 880;
+          o2.frequency.setValueAtTime(f, t + delay);
+          g2.gain.setValueAtTime(0.09, t + delay);
+          g2.gain.exponentialRampToValueAtTime(0.001, t + delay + 0.15);
+          o2.start(t + delay); o2.stop(t + delay + 0.15);
+        });
+      } else if (type === 'escape') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(220, t);
+        osc.frequency.exponentialRampToValueAtTime(80, t + 0.25);
+        gain.gain.setValueAtTime(0.07, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+        osc.start(t); osc.stop(t + 0.25);
+      } else if (type === 'gameover') {
+        [0, 0.15, 0.3].forEach((delay, idx) => {
+          const o2 = ctx.createOscillator();
+          const g2 = ctx.createGain();
+          o2.connect(g2); g2.connect(ctx.destination);
+          o2.type = 'sine';
+          const freqs = [330, 277, 220];
+          o2.frequency.setValueAtTime(freqs[idx], t + delay);
+          g2.gain.setValueAtTime(0.1, t + delay);
+          g2.gain.exponentialRampToValueAtTime(0.001, t + delay + 0.3);
+          o2.start(t + delay); o2.stop(t + delay + 0.3);
+        });
+      } else if (type === 'magnet') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(200, t);
+        osc.frequency.exponentialRampToValueAtTime(600, t + 0.12);
+        gain.gain.setValueAtTime(0.08, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+        osc.start(t); osc.stop(t + 0.2);
+      }
+    } catch(e) {}
+  }
+
+  // === Particles ===
+  function spawnParticles(x, y, color) {
+    const count = 10;
+    for (let i = 0; i < count; i++) {
+      const p = document.createElement('div');
+      p.className = 'particle';
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+      const dist = 28 + Math.random() * 32;
+      p.style.cssText = `left:${x}px;top:${y}px;background:${color};--pdx:${(Math.cos(angle)*dist).toFixed(1)}px;--pdy:${(Math.sin(angle)*dist).toFixed(1)}px`;
+      document.body.appendChild(p);
+      setTimeout(() => p.remove(), 560);
+    }
+  }
+
+  // === Floating text ===
+  function spawnFloatingText(text, x, y, cls) {
+    const el = document.createElement('div');
+    el.className = 'floating-score ' + cls;
+    el.textContent = text;
+    el.style.left = (x - 20) + 'px';
+    el.style.top  = (y - 10) + 'px';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 760);
+  }
+
+  // === Combo system ===
+  function registerCatch(cx, cy, accent) {
+    if (comboTimer) clearTimeout(comboTimer);
+    combo++;
+    if (combo > maxCombo) maxCombo = combo;
+
+    const isCombo = combo >= 2;
+    if (isCombo) {
+      score += combo;
+      spawnFloatingText(`×${combo} COMBO!`, cx, cy, 'combo');
+      playSound('combo');
+      comboNumEl.textContent = `×${combo}`;
+      comboNumEl.style.animation = 'none';
+      void comboNumEl.offsetWidth;
+      comboNumEl.style.animation = 'combo-pulse 0.4s cubic-bezier(0.34,1.56,0.64,1)';
+      comboEl.classList.add('active');
+    } else {
+      score += 1;
+      spawnFloatingText('+1', cx, cy, 'normal');
+      playSound('catch');
+      comboEl.classList.remove('active');
+    }
+
+    scoreEl.textContent = score;
+    scoreEl.classList.remove('score-bump');
+    void scoreEl.offsetWidth;
+    scoreEl.classList.add('score-bump');
+
+    // Speed achievement tracking
+    catchesInWindow++;
+    if (catchWindowTimer) clearTimeout(catchWindowTimer);
+    catchWindowTimer = setTimeout(() => { catchesInWindow = 0; }, 10000);
+
+    comboTimer = setTimeout(() => {
+      combo = 0;
+      comboEl.classList.remove('active');
+    }, COMBO_WINDOW);
+
+    spawnParticles(cx, cy, accent);
+    checkAchievements();
+  }
+
+  // === Achievements ===
+  function checkAchievements() {
+    if (caught === 1 && !achievements.first_catch.unlocked) unlockAchievement('first_catch');
+    if (combo >= 5 && !achievements.combo5.unlocked) unlockAchievement('combo5');
+    if (magnetCatches >= 5 && !achievements.magnet_master.unlocked) unlockAchievement('magnet_master');
+    if (catchesInWindow >= 5 && !achievements.speed_demon.unlocked) unlockAchievement('speed_demon');
+    if (caught >= 100 && !achievements.persistence.unlocked) unlockAchievement('persistence');
+  }
+
+  function unlockAchievement(id) {
+    achievements[id].unlocked = true;
+    const el = document.querySelector(`[data-achievement="${id}"]`);
+    if (el) {
+      el.classList.add('unlocked');
+      spawnFloatingText('🏆 成就解锁!', window.innerWidth/2, window.innerHeight/2 - 60, 'combo');
+    }
+  }
+
+  // === Difficulty ===
+  function adjustDifficulty() {
+    const d = Math.min(Math.floor(caught / 20), 5);
+    diffEl.querySelector('span').textContent = d + 1;
+    MAX_ESCAPE = 110 + d * 15;
+    WANDER_SPEED = 0.22 + d * 0.05;
+    DAMPING = Math.max(0.75, 0.86 - d * 0.02);
+  }
+
+  // === Lives ===
+  function loseLife() {
+    if (lives <= 0) return;
+    lives--;
+    heartEls[lives].classList.add('lost');
+    playSound('escape');
+    if (lives <= 0) {
+      setTimeout(gameOver, 400);
+    }
+  }
+
+  function updateLivesUI() {
+    heartEls.forEach((h, i) => {
+      h.classList.toggle('lost', i >= lives);
+    });
+  }
+
+  // === Create checkbox ===
+  function createCheckbox(labelIndex, spawnAnim) {
+    const wrap = document.createElement('div');
+    wrap.className = 'checkbox-wrap' + (spawnAnim ? ' spawning' : '');
+
+    const uid = 'cb-' + (idCounter++);
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = uid;
+
+    const accent = PALETTES[Math.floor(Math.random() * PALETTES.length)];
+
+    wrap.style.borderColor = `color-mix(in srgb, ${accent} 22%, rgba(255,255,255,0.06))`;
+
+    const label = document.createElement('label');
+    label.htmlFor = uid;
+    label.textContent = pickLabel(labelIndex);
+    label.style.color = `color-mix(in srgb, ${accent} 28%, var(--text-primary))`;
+
+    wrap.appendChild(input);
+    wrap.appendChild(label);
+    document.body.appendChild(wrap);
+
+    const rect = wrap.getBoundingClientRect();
+    const anchorX = Math.random() * (window.innerWidth - rect.width - 20) + 10;
+    const anchorY = Math.random() * (window.innerHeight - rect.height - 80) + 10;
+
+    wrap.style.left = anchorX + 'px';
+    wrap.style.top  = anchorY + 'px';
+
+    // Survival: random escape timer (8-18s)
+    const escapeAt = currentMode === MODES.SURVIVAL
+      ? Date.now() + 8000 + Math.random() * 10000
+      : Infinity;
+
+    const item = {
+      el: wrap, input, anchorX, anchorY,
+      offsetX: 0, offsetY: 0,
+      width: rect.width, height: rect.height,
+      tremorPhase: Math.random() * Math.PI * 2,
+      noiseSeed: Math.random() * Math.PI * 2,
+      wanderAngle: Math.random() * Math.PI * 2,
+      wanderTimer: Math.random() * 200,
+      speed: 0.6 + Math.random() * 0.8,
+      dead: false, labelIndex,
+      accent, escapeAt, warningShown: false,
+    };
+
+    input.addEventListener('change', () => {
+      if (input.checked) {
+        input.style.background = accent;
+        input.style.borderColor = accent;
+      } else {
+        input.style.background = '';
+        input.style.borderColor = '';
+      }
+      if (input.checked && !item.dead) {
+        item.dead = true;
+        caught++;
+
+        if (magnetActive) magnetCatches++;
+
+        const cx = item.anchorX + item.offsetX + item.width / 2;
+        const cy = item.anchorY + item.offsetY + item.height / 2;
+        registerCatch(cx, cy, accent);
+        adjustDifficulty();
+
+        wrap.classList.add('dying');
+        wrap.style.transition = 'none';
+
+        setTimeout(() => {
+          wrap.remove();
+          const idx = items.indexOf(item);
+          if (idx !== -1) items.splice(idx, 1);
+          if (!gameOverEl.classList.contains('active')) {
+            setTimeout(() => items.push(createCheckbox(Math.floor(Math.random() * allLabels.length), true)), 600);
+          }
+        }, 450);
+      }
+    });
+
+    return item;
+  }
+
+  // === Timed mode ===
+  function startTimer() {
+    stopTimer();
+    timeLeft = 60;
+    timerEl.textContent = timeLeft + 's';
+    timerEl.style.display = 'block';
+    timerEl.classList.remove('warning');
+    timerInterval = setInterval(() => {
+      timeLeft--;
+      timerEl.textContent = timeLeft + 's';
+      if (timeLeft <= 10) timerEl.classList.add('warning');
+      if (timeLeft <= 0) gameOver();
+    }, 1000);
+  }
+
+  function stopTimer() {
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    timerEl.style.display = 'none';
+  }
+
+  // === Game Over ===
+  function gameOver() {
+    stopTimer();
+    playSound('gameover');
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem('angry-cb-best', bestScore);
+    }
+    gameOverScoreEl.textContent = score;
+    document.getElementById('stat-caught').textContent = caught;
+    document.getElementById('stat-combo').textContent = maxCombo;
+    document.getElementById('stat-best').textContent = bestScore;
+    gameOverEl.classList.add('active');
+  }
+
+  // === Reset / Start ===
+  function resetGame() {
+    items.forEach(item => { if (!item.dead) item.el.remove(); });
+    items = [];
+
+    caught = 0; score = 0; combo = 0; maxCombo = 0;
+    magnetCatches = 0; catchesInWindow = 0; lives = MAX_LIVES;
+    if (comboTimer) clearTimeout(comboTimer);
+    if (catchWindowTimer) clearTimeout(catchWindowTimer);
+
+    scoreEl.textContent = '0';
+    comboEl.classList.remove('active');
+    gameOverEl.classList.remove('active');
+
+    R = 130; MAX_ESCAPE = 110; DAMPING = 0.86; WANDER_SPEED = 0.22;
+    diffEl.querySelector('span').textContent = '1';
+    
+    const bestScoreDisplay = document.getElementById('best-score-display');
+    const bestScoreNum = document.getElementById('best-score-num');
+    if (bestScore > 0) {
+      bestScoreNum.textContent = bestScore;
+      bestScoreDisplay.classList.add('active');
+    } else {
+      bestScoreDisplay.classList.remove('active');
+    }
+
+    Object.keys(achievements).forEach(id => {
+      achievements[id].unlocked = false;
+      const el = document.querySelector(`[data-achievement="${id}"]`);
+      if (el) el.classList.remove('unlocked');
+    });
+
+    // Lives UI
+    if (currentMode === MODES.SURVIVAL) {
+      updateLivesUI();
+      livesEl.classList.add('active');
+    } else {
+      livesEl.classList.remove('active');
+    }
+
+    for (let i = 0; i < COUNT; i++) items.push(createCheckbox(i, false));
+    if (currentMode === MODES.TIMED) startTimer();
+  }
+
+  // === wrapCoord ===
+  function wrapCoord(val, size, margin, max) {
+    if (val + size < -margin) return max - margin;
+    if (val > max + margin) return -size + margin;
+    return val;
+  }
+
+  function isCornered(item) {
+    const cx = item.anchorX + item.offsetX + item.width / 2;
+    const cy = item.anchorY + item.offsetY + item.height / 2;
+    const dx = mouseX - cx, dy = mouseY - cy;
+    const d = Math.sqrt(dx*dx+dy*dy);
+    if (d > R * 0.55) return false;
+    const left = item.anchorX + item.offsetX;
+    const top  = item.anchorY + item.offsetY;
+    if (-dx < 0 && left < SAFE_MARGIN) return true;
+    if (-dx > 0 && left + item.width > window.innerWidth - SAFE_MARGIN) return true;
+    if (-dy < 0 && top < SAFE_MARGIN) return true;
+    if (-dy > 0 && top + item.height > window.innerHeight - SAFE_MARGIN) return true;
+    return false;
+  }
+
+  // === Main loop ===
+  function update() {
+    const now = Date.now();
+    const W = window.innerWidth, H = window.innerHeight;
+
+    const magnetTimeLeft = magnetEndTime - now;
+    const attracting = magnetActive && magnetTimeLeft > MAGNET_FLEE_MS;
+    const fleeing = magnetActive && magnetTimeLeft <= MAGNET_FLEE_MS && magnetTimeLeft > 0;
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.dead) continue;
+
+      // Survival: escape timer
+      if (currentMode === MODES.SURVIVAL && !gameOverEl.classList.contains('active')) {
+        const remaining = item.escapeAt - now;
+        if (remaining <= 0 && !item.escaping) {
+          item.escaping = true;
+          item.dead = true;
+          item.el.classList.remove('escaping-soon');
+          item.el.classList.add('escaping');
+          const cx = item.anchorX + item.offsetX + item.width / 2;
+          const cy = item.anchorY + item.offsetY + item.height / 2;
+          spawnFloatingText('逃了!', cx, cy, 'miss');
+          loseLife();
+          setTimeout(() => {
+            item.el.remove();
+            const idx = items.indexOf(item);
+            if (idx !== -1) items.splice(idx, 1);
+            if (!gameOverEl.classList.contains('active') && lives > 0) {
+              setTimeout(() => items.push(createCheckbox(Math.floor(Math.random() * allLabels.length), true)), 800);
+            }
+          }, 500);
+          continue;
+        } else if (remaining <= 3000 && remaining > 0 && !item.warningShown) {
+          item.warningShown = true;
+          item.el.classList.add('escaping-soon');
+        }
+      }
+
+      const cx = item.anchorX + item.offsetX + item.width / 2;
+      const cy = item.anchorY + item.offsetY + item.height / 2;
+      const dx = mouseX - cx, dy = mouseY - cy;
+      const d = Math.sqrt(dx*dx+dy*dy);
+
+      let forceX = 0, forceY = 0;
+      const mouseInfluence = d < R ? (R - d) / R : 0;
+
+      if (attracting && d > 0.01) {
+        const str = Math.min(1, 180 / Math.max(d, 30));
+        forceX += (dx / d) * str * 60 * item.speed;
+        forceY += (dy / d) * str * 60 * item.speed;
+      } else if (d < R && d > 0.01) {
+        const ux = dx/d, uy = dy/d;
+        // 死区极小（d<10px），只有鼠标压在框中心才让力消失
+        const catchWindow = Math.min(1, Math.max(0, (d - 10) / 20));
+        const mag = mouseInfluence * MAX_ESCAPE * item.speed * catchWindow;
+        const na = Math.sin(item.noiseSeed + now * 0.004) * 0.22;
+        const cosN = Math.cos(na), sinN = Math.sin(na);
+        forceX -= (ux*cosN - uy*sinN) * mag;
+        forceY -= (ux*sinN + uy*cosN) * mag;
+        if (isCornered(item)) {
+          forceX += Math.sin(now * 0.035 + item.tremorPhase) * 4.5;
+          forceY += Math.cos(now * 0.042 + item.tremorPhase) * 3.5;
+        }
+      } else if (fleeing && d > 0.01) {
+        // 用每个框固定的随机相位决定散射方向，不随时间变化
+        const baseAngle = Math.atan2(-dy, -dx); // 直接远离鼠标
+        const scatter = (item.tremorPhase % (Math.PI * 2) - Math.PI) * 0.55; // 固定偏转 ±99°
+        const finalAngle = baseAngle + scatter;
+        const str = Math.max(0, 1 - d / (W * 0.45));
+        forceX += Math.cos(finalAngle) * str * 90 * item.speed;
+        forceY += Math.sin(finalAngle) * str * 90 * item.speed;
+      }
+
+      const interWeight = attracting ? 0 : (1 - mouseInfluence * 1.4);
+      if (interWeight > 0.05 && i % 2 === Math.floor(now / 120) % 2) {
+        for (let j = i + 1; j < items.length; j++) {
+          const o = items[j];
+          if (o.dead) continue;
+          const ocx = o.anchorX + o.offsetX + o.width / 2;
+          const ocy = o.anchorY + o.offsetY + o.height / 2;
+          const dx2 = cx - ocx, dy2 = cy - ocy;
+          const d2 = Math.sqrt(dx2*dx2+dy2*dy2);
+          if (d2 < R2 && d2 > 0.01) {
+            const m2 = (R2 - d2) / R2 * MAX_ESCAPE2 * interWeight;
+            forceX += (dx2/d2) * m2 * 0.5;
+            forceY += (dy2/d2) * m2 * 0.5;
+            o.offsetX -= (dx2/d2) * m2 * 0.5;
+            o.offsetY -= (dy2/d2) * m2 * 0.5;
+          }
+        }
+      }
+
+      const isIdle = !magnetActive && d >= R;
+      if (isIdle) {
+        item.wanderTimer++;
+        if (item.wanderTimer % 80 === 0) item.wanderAngle += (Math.random()-0.5) * Math.PI * 0.9;
+        item.wanderAngle += (Math.random()-0.5) * WANDER_TURN;
+        item.anchorX += Math.cos(item.wanderAngle) * WANDER_SPEED * item.speed;
+        item.anchorY += Math.sin(item.wanderAngle) * WANDER_SPEED * item.speed;
+      }
+
+      item.offsetX += forceX;
+      item.offsetY += forceY;
+
+      if (Math.abs(item.offsetX) > 1 || Math.abs(item.offsetY) > 1) {
+        item.anchorX += item.offsetX * ANCHOR_DRIFT;
+        item.anchorY += item.offsetY * ANCHOR_DRIFT;
+        item.offsetX *= (1 - ANCHOR_DRIFT);
+        item.offsetY *= (1 - ANCHOR_DRIFT);
+      }
+
+      if (d >= R && !magnetActive) {
+        item.offsetX *= DAMPING;
+        item.offsetY *= DAMPING;
+        if (Math.abs(item.offsetX) < 0.3) item.offsetX = 0;
+        if (Math.abs(item.offsetY) < 0.3) item.offsetY = 0;
+      }
+
+      const newAX = wrapCoord(item.anchorX, item.width, 20, W);
+      const newAY = wrapCoord(item.anchorY, item.height, 20, H);
+      if (newAX !== item.anchorX || newAY !== item.anchorY) {
+        item.anchorX = newAX; item.anchorY = newAY;
+        item.offsetX = 0;    item.offsetY = 0;
+        item.el.style.transition = 'none';
+        item.el.style.left = item.anchorX + 'px';
+        item.el.style.top  = item.anchorY + 'px';
+        item.el.style.transform = 'none';
+        continue;
+      }
+
+      item.el.style.left = item.anchorX + 'px';
+      item.el.style.top  = item.anchorY + 'px';
+
+      item.offsetX = Math.max(4 - item.anchorX, Math.min(W - item.anchorX - item.width - 4, item.offsetX));
+      item.offsetY = Math.max(4 - item.anchorY, Math.min(H - item.anchorY - item.height - 4, item.offsetY));
+
+      const cornered = isCornered(item);
+      let scaleX = 1, scaleY = 1, rotate = 0;
+
+      if (d < R && d > 0.01) {
+        const intensity = mouseInfluence;
+        rotate = (dx/d) * intensity * 4;
+        if (cornered) { scaleX = 0.88; scaleY = 1.08; }
+        else { const s = 1 + intensity * 0.06; scaleX = s; scaleY = s; }
+      } else if (attracting) {
+        scaleX = 1.08; scaleY = 0.92;
+      }
+
+      const dur = d < R ? (0.04 + mouseInfluence * 0.06).toFixed(3) : '0.35';
+      const ease = d >= R ? 'cubic-bezier(0.34,1.56,0.64,1)' : 'ease-out';
+
+      item.el.style.transition = `transform ${dur}s ${ease}`;
+      item.el.style.transform =
+        `translate(${item.offsetX.toFixed(1)}px,${item.offsetY.toFixed(1)}px)` +
+        ` scaleX(${scaleX.toFixed(3)}) scaleY(${scaleY.toFixed(3)})` +
+        ` rotate(${rotate.toFixed(2)}deg)`;
+    }
+
+    requestAnimationFrame(update);
+  }
+
+  // === Controls ===
+  document.querySelectorAll('.btn[data-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelector('.btn.active[data-mode]').classList.remove('active');
+      btn.classList.add('active');
+      currentMode = btn.dataset.mode;
+      resetGame();
+    });
+  });
+
+  document.getElementById('theme-btn').addEventListener('click', () => {
+    themeIndex = (themeIndex + 1) % themes.length;
+    document.body.className = themeIndex === 0 ? '' : `theme-${themes[themeIndex]}`;
+  });
+
+  document.getElementById('sound-btn').addEventListener('click', (e) => {
+    soundEnabled = !soundEnabled;
+    e.currentTarget.textContent = soundEnabled ? '🔊' : '🔇';
+  });
+
+  document.getElementById('restart-btn').addEventListener('click', resetGame);
+
+  // Magnet
+  function activateMagnet() {
+    if (Date.now() < magnetCooldownUntil) return; // 冷却中
+    magnetActive = true;
+    magnetEndTime = Date.now() + MAGNET_ATTRACT_MS + MAGNET_FLEE_MS;
+    playSound('magnet');
+    flashEl.classList.add('active');
+    labelEl.classList.add('active');
+    setTimeout(() => {
+      labelEl.classList.remove('active');
+      flashEl.classList.remove('active');
+      magnetActive = false;
+      magnetCooldownUntil = Date.now() + 8000; // 8秒冷却
+      startHintCooldown();
+    }, MAGNET_ATTRACT_MS + MAGNET_FLEE_MS);
+  }
+
+  document.addEventListener('mousemove', e => {
+    mouseX = e.clientX; mouseY = e.clientY;
+    flashEl.style.setProperty('--mx', (e.clientX / window.innerWidth * 100) + '%');
+    flashEl.style.setProperty('--my', (e.clientY / window.innerHeight * 100) + '%');
+  });
+
+  document.addEventListener('touchmove', e => {
+    mouseX = e.touches[0].clientX; mouseY = e.touches[0].clientY;
+  }, { passive: true });
+
+  document.addEventListener('touchend', () => { mouseX = -200; mouseY = -200; });
+
+  // Hint cooldown display
+  const hintEl = document.getElementById('hint-text');
+  let hintCooldownInterval = null;
+  function startHintCooldown() {
+    if (hintCooldownInterval) clearInterval(hintCooldownInterval);
+    hintCooldownInterval = setInterval(() => {
+      const remaining = Math.ceil((magnetCooldownUntil - Date.now()) / 1000);
+      if (remaining <= 0) {
+        clearInterval(hintCooldownInterval);
+        hintCooldownInterval = null;
+        hintEl.textContent = '靠近逃跑 · 勾选得分 · Space 磁铁';
+      } else {
+        hintEl.textContent = `靠近逃跑 · 勾选得分 · 磁铁冷却 ${remaining}s`;
+      }
+    }, 200);
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.code === 'KeyR' && !gameOverEl.classList.contains('active')) {
+      const target = e.target;
+      const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+      if (!isInput) { e.preventDefault(); resetGame(); }
+    }
+    if (e.code === 'Space' && !magnetActive && !gameOverEl.classList.contains('active')) {
+      const target = e.target;
+      const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+      if (!isInput) {
+        e.preventDefault();
+        activateMagnet();
+      }
+    }
+  });
+
+  let touchTimer = null;
+  document.addEventListener('touchstart', e => {
+    if (gameOverEl.classList.contains('active')) return;
+    touchTimer = setTimeout(activateMagnet, 500);
+  }, { passive: true });
+
+  document.addEventListener('touchend', () => {
+    if (touchTimer) { clearTimeout(touchTimer); touchTimer = null; }
+  });
+
+  window.addEventListener('resize', () => {
+    items.forEach(item => {
+      item.offsetX = 0; item.offsetY = 0;
+      item.el.style.left = item.anchorX + 'px';
+      item.el.style.top  = item.anchorY + 'px';
+    });
+  });
+
+  // Init
+  resetGame();
+  requestAnimationFrame(update);
+})();
+</script>
+</body>
+</html>
